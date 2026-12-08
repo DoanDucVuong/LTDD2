@@ -1,0 +1,330 @@
+{
+  "version": 1,
+  "author": "Smart Apartment IoT & BMS",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp",
+      "top": 47.7,
+      "left": 4.6,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-lcd1602",
+      "id": "lcd1",
+      "top": -176,
+      "left": -42.4,
+      "attrs": { "pins": "i2c", "address": "0x27" }
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht1",
+      "top": -172.5,
+      "left": -282.6,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_gas",
+      "top": -1.3,
+      "left": -375.4,
+      "attrs": { "label": "Khói & Gas (MQ-2)" }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_air",
+      "top": 113.9,
+      "left": -375.4,
+      "attrs": { "label": "Không khí CO / PM2.5" }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pot_water",
+      "top": 229.1,
+      "left": -375.4,
+      "attrs": { "label": "Rò rỉ nước sàn" }
+    },
+    {
+      "type": "wokwi-photoresistor-sensor",
+      "id": "ldr1",
+      "top": 358.8,
+      "left": -376,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pir-motion-sensor",
+      "id": "pir1",
+      "top": -14.5,
+      "left": -212.5,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "ultrasonic1",
+      "top": 155.1,
+      "left": -238.5,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "sw_door",
+      "top": 302,
+      "left": -158.9,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_rfid",
+      "top": 380.6,
+      "left": -169.8,
+      "attrs": { "color": "blue", "label": "Quẹt thẻ RFID" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "buzzer1",
+      "top": -141.6,
+      "left": 251.4,
+      "attrs": { "volume": "0.5" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_alarm",
+      "top": -42,
+      "left": 263,
+      "attrs": { "color": "red", "label": "Báo động" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_alarm",
+      "top": -8.55,
+      "left": 211.2,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_home",
+      "top": 44.4,
+      "left": 263,
+      "attrs": { "color": "yellow", "label": "Đèn căn hộ" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_home",
+      "top": 77.85,
+      "left": 211.2,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_corridor",
+      "top": 121.2,
+      "left": 263,
+      "attrs": { "color": "blue", "label": "Đèn hành lang" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_corridor",
+      "top": 154.65,
+      "left": 211.2,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_fan",
+      "top": 198,
+      "left": 263,
+      "attrs": { "color": "green", "label": "Quạt lọc khí" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_fan",
+      "top": 231.45,
+      "left": 211.2,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_valve",
+      "top": 274.8,
+      "left": 263,
+      "attrs": { "color": "orange", "label": "Van Gas/Nước" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_valve",
+      "top": 308.25,
+      "left": 211.2,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "servo_door",
+      "top": -155.6,
+      "left": 382,
+      "attrs": { "label": "Khóa cửa" }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "servo_barrier",
+      "top": 26.8,
+      "left": 382,
+      "attrs": { "label": "Barie bãi xe" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_dht",
+      "top": -200,
+      "left": -300,
+      "attrs": { "text": "DHT22 (GPIO 15)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_gas",
+      "top": -25,
+      "left": -420,
+      "attrs": { "text": "Khói/Gas MQ-2 (34)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_air",
+      "top": 90,
+      "left": -420,
+      "attrs": { "text": "CO & PM2.5 (32)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_water",
+      "top": 205,
+      "left": -420,
+      "attrs": { "text": "Rò nước sàn (33)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_ldr",
+      "top": 335,
+      "left": -410,
+      "attrs": { "text": "Ánh sáng LDR (35)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_pir",
+      "top": -40,
+      "left": -220,
+      "attrs": { "text": "PIR Chuyển động (27)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_ultra",
+      "top": 130,
+      "left": -240,
+      "attrs": { "text": "Siêu âm Bãi xe P-1204" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_door",
+      "top": 275,
+      "left": -205,
+      "attrs": { "text": "Cảm biến từ cửa (14)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_rfid",
+      "top": 355,
+      "left": -200,
+      "attrs": { "text": "Quẹt thẻ RFID (26)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_servo1",
+      "top": -180,
+      "left": 385,
+      "attrs": { "text": "Servo Cửa (18)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_servo2",
+      "top": 2,
+      "left": 385,
+      "attrs": { "text": "Servo Barie (5)" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX0", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX0", "$serialMonitor:TX", "", [] ],
+
+    [ "lcd1:GND", "esp:GND.1", "black", [ "h-19.2", "v278.4", "h192" ] ],
+    [ "lcd1:VCC", "esp:VIN", "red", [ "h-28.8", "v355.2" ] ],
+    [ "lcd1:SDA", "esp:D21", "green", [ "h-9.6", "v192", "h172.8" ] ],
+    [ "lcd1:SCL", "esp:D22", "blue", [ "h-14.4", "v153.6", "h177.6" ] ],
+
+    [ "dht1:VCC", "esp:3V3", "red", [ "v19.2", "h393.6" ] ],
+    [ "dht1:GND", "esp:GND.1", "black", [ "v28.8", "h384" ] ],
+    [ "dht1:SDA", "esp:D15", "purple", [ "v38.4", "h374.4" ] ],
+
+    [ "pot_gas:VCC", "esp:3V3", "red", [ "v9.6", "h-19.2", "v-144", "h480" ] ],
+    [ "pot_gas:GND", "esp:GND.2", "black", [ "v9.6", "h28.8", "v153.6" ] ],
+    [ "pot_gas:SIG", "esp:D34", "orange", [ "v19.2", "h297.6" ] ],
+
+    [ "pot_air:VCC", "esp:3V3", "red", [ "v9.6", "h-19.2", "v-259.2", "h480" ] ],
+    [ "pot_air:GND", "esp:GND.2", "black", [ "v9.6", "h28.8", "v38.4" ] ],
+    [ "pot_air:SIG", "esp:D32", "cyan", [ "v19.2", "h297.6" ] ],
+
+    [ "pot_water:VCC", "esp:3V3", "red", [ "v9.6", "h-19.2", "v-374.4", "h480" ] ],
+    [ "pot_water:GND", "esp:GND.2", "black", [ "v9.6", "h28.8", "v-76.8" ] ],
+    [ "pot_water:SIG", "esp:D33", "blue", [ "v19.2", "h297.6" ] ],
+
+    [ "ldr1:VCC", "esp:3V3", "red", [ "h-19.2", "v-508.8", "h480" ] ],
+    [ "ldr1:GND", "esp:GND.2", "black", [ "h28.8", "v-201.6" ] ],
+    [ "ldr1:AO", "esp:D35", "gold", [ "h19.2", "v-249.6", "h278.4" ] ],
+
+    [ "pir1:VCC", "esp:VIN", "red", [ "v19.2", "h124.8", "v153.6" ] ],
+    [ "pir1:GND", "esp:GND.2", "black", [ "v9.6", "h134.4", "v134.4" ] ],
+    [ "pir1:OUT", "esp:D27", "violet", [ "v28.8", "h115.2", "v76.8" ] ],
+
+    [ "ultrasonic1:VCC", "esp:VIN", "red", [ "v9.6", "h172.8" ] ],
+    [ "ultrasonic1:GND", "esp:GND.2", "black", [ "v19.2", "h163.2" ] ],
+    [ "ultrasonic1:TRIG", "esp:D13", "green", [ "v28.8", "h153.6" ] ],
+    [ "ultrasonic1:ECHO", "esp:D23", "blue", [ "v38.4", "h297.6", "v-192" ] ],
+
+    [ "sw_door:1", "esp:GND.2", "black", [ "v9.6", "h96", "v-134.4" ] ],
+    [ "sw_door:2", "esp:D14", "magenta", [ "v19.2", "h86.4", "v-144" ] ],
+    [ "sw_door:3", "esp:3V3", "red", [ "v28.8", "h249.6", "v-144" ] ],
+
+    [ "btn_rfid:1.l", "esp:D26", "blue", [ "h38.4", "v-211.2" ] ],
+    [ "btn_rfid:2.l", "esp:GND.2", "black", [ "h48", "v-220.8" ] ],
+
+    [ "buzzer1:1", "esp:GND.1", "black", [ "v48", "h-124.8" ] ],
+    [ "buzzer1:2", "esp:D19", "red", [ "v38.4", "h-134.4", "v172.8" ] ],
+
+    [ "led_alarm:A", "r_alarm:2", "red", [ "v0" ] ],
+    [ "r_alarm:1", "esp:TX2", "red", [ "h-48", "v144" ] ],
+    [ "led_alarm:C", "esp:GND.1", "black", [ "v9.6", "h38.4", "v192", "h-192" ] ],
+
+    [ "led_home:A", "r_home:2", "yellow", [ "v0" ] ],
+    [ "r_home:1", "esp:D2", "yellow", [ "h-48", "v96" ] ],
+    [ "led_home:C", "esp:GND.1", "black", [ "v9.6", "h38.4", "v105.6", "h-192" ] ],
+
+    [ "led_corridor:A", "r_corridor:2", "blue", [ "v0" ] ],
+    [ "r_corridor:1", "esp:D4", "blue", [ "h-48", "v9.6" ] ],
+    [ "led_corridor:C", "esp:GND.1", "black", [ "v9.6", "h38.4", "v28.8", "h-192" ] ],
+
+    [ "led_fan:A", "r_fan:2", "green", [ "v0" ] ],
+    [ "r_fan:1", "esp:RX2", "green", [ "h-48", "v-86.4" ] ],
+    [ "led_fan:C", "esp:GND.1", "black", [ "v9.6", "h38.4", "v-48", "h-192" ] ],
+
+    [ "led_valve:A", "r_valve:2", "orange", [ "v0" ] ],
+    [ "r_valve:1", "esp:D25", "orange", [ "h-220.8", "v-134.4" ] ],
+    [ "led_valve:C", "esp:GND.1", "black", [ "v9.6", "h38.4", "v-124.8", "h-192" ] ],
+
+    [ "servo_door:GND", "esp:GND.1", "black", [ "h-38.4", "v307.2", "h-230.4" ] ],
+    [ "servo_door:V+", "esp:VIN", "red", [ "h-48", "v364.8", "h-336" ] ],
+    [ "servo_door:PWM", "esp:D18", "purple", [ "h-28.8", "v249.6", "h-240" ] ],
+
+    [ "servo_barrier:GND", "esp:GND.1", "black", [ "h-38.4", "v124.8", "h-230.4" ] ],
+    [ "servo_barrier:V+", "esp:VIN", "red", [ "h-48", "v182.4", "h-336" ] ],
+    [ "servo_barrier:PWM", "esp:D5", "cyan", [ "h-28.8", "v86.4", "h-240" ] ]
+  ],
+  "dependencies": {}
+}
+
