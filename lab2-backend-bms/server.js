@@ -55,6 +55,7 @@ const devicesByApartment = {
     bedroomLight: false,
     corridorLight: false,
     fanOn: false,
+    manualAlarm: false,
     acOn: true,
     curtainOpen: true,
     doorUnlocked: false,
@@ -206,6 +207,7 @@ const parkingState = {
 // Theo dõi cooldown chống spam cảnh báo giống nhau liên tục mỗi 3s
 const alertCooldowns = {};
 let lastRfidState = false;
+let activeHardwareApartment = 'A-1204';
 
 function addAlertIfReady(apartmentId, type, severity, title, message, cooldownMs = 15000) {
   const key = `${apartmentId}:${type}`;
@@ -248,25 +250,131 @@ function addAccessLog(apartmentId, method, detail, status = 'SUCCESS') {
   return entry;
 }
 
+function parseFloorFromAptId(apartmentId) {
+  const m = String(apartmentId || '').match(/(\d{1,2})\d{2}$/);
+  if (m) {
+    const f = parseInt(m[1], 10);
+    if (f >= 1 && f <= 15) return f;
+  }
+  return 12;
+}
+
+function getDefaultApartmentForFloor(floor) {
+  if (floor === 12) return 'A-1204';
+  return `A-${String(floor).padStart(2, '0')}01`;
+}
+
 function ensureApartment(apartmentId) {
+  const floor = parseFloorFromAptId(apartmentId);
   if (!sensorsByApartment[apartmentId]) {
-    sensorsByApartment[apartmentId] = { ...sensorsByApartment['A-1204'], apartmentId };
+    sensorsByApartment[apartmentId] = {
+      ...sensorsByApartment['A-1204'],
+      apartmentId,
+      temperature: Number((26.0 + (floor % 5) * 0.4).toFixed(1)),
+      humidity: 58 + (floor % 7),
+      gasPpm: 110 + floor * 5,
+      coPpm: 8 + (floor % 5),
+      pm25: 15 + (floor % 8),
+      waterLeakPercent: 0,
+      lightPercent: 70 + (floor % 15),
+      isDark: false,
+      motionAlert: false,
+      doorSensorOpen: false,
+      parkingDistance: 180,
+      parkingOccupied: floor % 2 === 0,
+      electricityKwh: Number((95 + floor * 4.2).toFixed(2)),
+      waterM3: Number((10 + floor * 0.6).toFixed(2)),
+      gasAlert: false,
+      tempAlert: false,
+      airAlert: false,
+      waterAlert: false,
+      intruderAlert: false,
+      rfidTapped: false,
+      valveOpen: true,
+      lastUpdated: new Date().toISOString()
+    };
   }
   if (!devicesByApartment[apartmentId]) {
-    devicesByApartment[apartmentId] = { ...devicesByApartment['A-1204'] };
+    devicesByApartment[apartmentId] = {
+      livingRoomLight: false,
+      bedroomLight: false,
+      corridorLight: false,
+      fanOn: false,
+      manualAlarm: false,
+      acOn: true,
+      curtainOpen: true,
+      doorUnlocked: false,
+      barrierOpen: false,
+      awayMode: false,
+      autoCorridor: true,
+      autoFan: true
+    };
   }
   if (!alertsByApartment[apartmentId]) alertsByApartment[apartmentId] = [];
-  if (!accessLogsByApartment[apartmentId]) accessLogsByApartment[apartmentId] = [];
+  if (!accessLogsByApartment[apartmentId]) {
+    accessLogsByApartment[apartmentId] = [
+      {
+        id: `ACC-${floor}-INIT`,
+        apartmentId,
+        method: `FaceID Sảnh A`,
+        detail: `Cấp quyền thang máy Tầng ${floor} - Căn hộ ${apartmentId}`,
+        status: 'SUCCESS',
+        timestamp: new Date(Date.now() - floor * 60000).toISOString()
+      }
+    ];
+  }
   if (!pinsByApartment[apartmentId]) pinsByApartment[apartmentId] = [];
-  if (!billsByApartment[apartmentId]) billsByApartment[apartmentId] = [];
+  if (!billsByApartment[apartmentId]) {
+    const kwh = sensorsByApartment[apartmentId].electricityKwh;
+    const m3 = sensorsByApartment[apartmentId].waterM3;
+    billsByApartment[apartmentId] = [
+      {
+        id: `BILL-${apartmentId}-ELEC`,
+        apartmentId,
+        title: `Tiền điện căn hộ ${apartmentId} (Tháng 12)`,
+        category: 'ELECTRIC',
+        usageText: `${kwh.toFixed(1)} kWh × 2.800đ`,
+        amount: Math.round(kwh * 2800),
+        status: 'UNPAID',
+        dueDate: '2026-12-15',
+        paidAt: null
+      },
+      {
+        id: `BILL-${apartmentId}-WATER`,
+        apartmentId,
+        title: `Tiền nước căn hộ ${apartmentId} (Tháng 12)`,
+        category: 'WATER',
+        usageText: `${m3.toFixed(2)} m³ × 12.000đ`,
+        amount: Math.round(m3 * 12000),
+        status: 'UNPAID',
+        dueDate: '2026-12-15',
+        paidAt: null
+      }
+    ];
+  }
   if (!requestsByApartment[apartmentId]) requestsByApartment[apartmentId] = [];
+}
+
+function getParkingInfoForApartment(apartmentId = 'A-1204') {
+  if (apartmentId === 'A-1204') {
+    return { slotCode: 'B1 - Ô P1204', plate: '43A-567.89' };
+  }
+  const floor = parseFloorFromAptId(apartmentId);
+  const suffix = apartmentId.replace(/^A-/, '');
+  const mid = 100 + floor * 37;
+  const end = 10 + floor * 5;
+  return {
+    slotCode: `B1 - Ô P${suffix}`,
+    plate: `43A-${mid}.${end}`
+  };
 }
 
 function buildParkingSummary(apartmentId = 'A-1204') {
   const sensor = sensorsByApartment[apartmentId] || sensorsByApartment['A-1204'];
   const device = devicesByApartment[apartmentId] || devicesByApartment['A-1204'];
-  const p1204Occupied = Boolean(sensor?.parkingOccupied);
-  const b1Occupied = parkingState.zones.B1.baseOccupied + (p1204Occupied ? 1 : 0);
+  const { slotCode, plate } = getParkingInfoForApartment(apartmentId);
+  const slotOccupied = Boolean(sensor?.parkingOccupied);
+  const b1Occupied = parkingState.zones.B1.baseOccupied + (slotOccupied ? 1 : 0);
   const b2Occupied = parkingState.zones.B2.baseOccupied;
 
   return {
@@ -283,10 +391,10 @@ function buildParkingSummary(apartmentId = 'A-1204') {
       available: Math.max(0, parkingState.zones.B2.total - b2Occupied)
     },
     residentSlot: {
-      slotCode: 'B1 - Ô P1204',
+      slotCode,
       apartmentId,
-      plate: '43A-567.89',
-      occupied: p1204Occupied,
+      plate,
+      occupied: slotOccupied,
       distanceCm: sensor?.parkingDistance ?? 145,
       barrierOpen: Boolean(device?.barrierOpen)
     },
@@ -329,6 +437,18 @@ app.post('/api/sensors', (req, res) => {
   const payload = req.body || {};
   const apartmentId = payload.apartmentId || 'A-1204';
   ensureApartment(apartmentId);
+
+  if (payload.fromHardware && apartmentId !== activeHardwareApartment) {
+    ensureApartment(activeHardwareApartment);
+    return res.json({
+      success: true,
+      switched: true,
+      apartmentId,
+      activeHardwareApartment,
+      activeDevices: devicesByApartment[activeHardwareApartment],
+      activeSensors: sensorsByApartment[activeHardwareApartment]
+    });
+  }
 
   const prevSensor = sensorsByApartment[apartmentId];
   const prevWaterM3 = Number(prevSensor?.waterM3 || 0);
@@ -407,29 +527,30 @@ app.post('/api/sensors', (req, res) => {
   }
 
   // Ghi nhật ký quẹt thẻ RFID (bắt cạnh lên để tránh ghi trùng trong 6s)
+  const floorNum = parseFloorFromAptId(apartmentId);
   if (updated.rfidTapped && !lastRfidState) {
     addAccessLog(
       apartmentId,
       'Thẻ từ RFID cư dân',
-      `Quẹt thẻ hợp lệ tại ${apartmentId} - Mở cửa/Barie & Phân tầng thang máy Tầng 12`
+      `Quẹt thẻ hợp lệ tại ${apartmentId} - Mở cửa/Barie & Phân tầng thang máy Tầng ${floorNum}`
     );
   }
   lastRfidState = Boolean(updated.rfidTapped);
 
-  // Cập nhật bản đồ báo cháy Tầng 12
-  const floor12 = floorsMap.find((f) => f.floor === 12);
-  if (floor12) {
-    floor12.fireAlarm = isFire;
-    floor12.waterAlert = Boolean(updated.waterAlert);
-    floor12.intruderAlert = Boolean(updated.intruderAlert);
-    floor12.powerActive = updated.valveOpen !== false;
-    floor12.note = isFire
-      ? 'BÁO CHÁY A-1204 - Đã ngắt điện/van & mở thoát hiểm'
+  // Cập nhật bản đồ báo cháy của tầng tương ứng
+  const floorObj = floorsMap.find((f) => f.floor === floorNum);
+  if (floorObj) {
+    floorObj.fireAlarm = isFire;
+    floorObj.waterAlert = Boolean(updated.waterAlert);
+    floorObj.intruderAlert = Boolean(updated.intruderAlert);
+    floorObj.powerActive = updated.valveOpen !== false;
+    floorObj.note = isFire
+      ? `BÁO CHÁY ${apartmentId} - Đã ngắt điện/van & mở thoát hiểm`
       : updated.waterAlert
-      ? 'RÒ NƯỚC A-1204 - Đã khóa van'
+      ? `RÒ NƯỚC ${apartmentId} - Đã khóa van`
       : updated.intruderAlert
-      ? 'ĐỘT NHẬP A-1204'
-      : 'Node IoT A-1204 hoạt động ổn định';
+      ? `ĐỘT NHẬP ${apartmentId}`
+      : `Node IoT ${apartmentId} hoạt động ổn định`;
   }
 
   // Cập nhật chỉ số hiển thị trên hóa đơn điện/nước chưa thanh toán
@@ -448,6 +569,7 @@ app.post('/api/sensors', (req, res) => {
   res.json({
     success: true,
     apartmentId,
+    activeHardwareApartment,
     sensors: updated,
     devices: dev
   });
@@ -474,6 +596,7 @@ app.put('/api/devices/:apartmentId', (req, res) => {
     'bedroomLight',
     'corridorLight',
     'fanOn',
+    'manualAlarm',
     'acOn',
     'curtainOpen',
     'doorUnlocked',
@@ -627,19 +750,20 @@ app.post('/api/access/verify-pin', (req, res) => {
   matched.usedAt = new Date().toISOString();
   devicesByApartment[apartmentId].doorUnlocked = true;
 
+  const floorNum = parseFloorFromAptId(apartmentId);
   addAccessLog(
     apartmentId,
     'PIN Khách & Thang máy',
-    `Xác thực PIN ${matched.code} (${matched.guestName}) - Mở khóa cửa & Phân tầng thang máy Tầng 12`
+    `Xác thực PIN ${matched.code} (${matched.guestName}) - Mở khóa cửa & Phân tầng thang máy Tầng ${floorNum}`
   );
 
   res.json({
     success: true,
     apartmentId,
-    floor: 12,
+    floor: floorNum,
     guestName: matched.guestName,
     doorUnlocked: true,
-    message: `Xác thực thành công cho ${matched.guestName}. Đã mở cửa & cấp quyền thang máy Tầng 12!`
+    message: `Xác thực thành công cho ${matched.guestName}. Đã mở cửa & cấp quyền thang máy Tầng ${floorNum}!`
   });
 });
 
@@ -659,9 +783,19 @@ app.post('/api/parking/plate-checkin', (req, res) => {
     return res.status(400).json({ success: false, message: 'Vui lòng nhập biển số xe.' });
   }
 
-  const reg = parkingState.registeredPlates.find(
+  let reg = parkingState.registeredPlates.find(
     (item) => item.plate.toUpperCase() === normalized
   );
+  if (!reg) {
+    for (let fl = 1; fl <= 15; fl++) {
+      const apt = getDefaultApartmentForFloor(fl);
+      const info = getParkingInfoForApartment(apt);
+      if (info.plate.toUpperCase() === normalized) {
+        reg = { plate: info.plate, apartmentId: apt, slot: info.slotCode };
+        break;
+      }
+    }
+  }
   const targetApt = reg ? reg.apartmentId : apartmentId;
   ensureApartment(targetApt);
 
@@ -710,17 +844,61 @@ app.delete('/api/alerts/:apartmentId', (req, res) => {
   const { apartmentId } = req.params;
   ensureApartment(apartmentId);
   alertsByApartment[apartmentId] = [];
-  if (apartmentId === 'A-1204') {
-    const floor12 = floorsMap.find((f) => f.floor === 12);
-    if (floor12) {
-      floor12.fireAlarm = false;
-      floor12.waterAlert = false;
-      floor12.intruderAlert = false;
-      floor12.powerActive = true;
-      floor12.note = 'Đã xác nhận & xóa nhật ký cảnh báo';
-    }
+  const floorNum = parseFloorFromAptId(apartmentId);
+  const floorObj = floorsMap.find((f) => f.floor === floorNum);
+  if (floorObj) {
+    floorObj.fireAlarm = false;
+    floorObj.waterAlert = false;
+    floorObj.intruderAlert = false;
+    floorObj.powerActive = true;
+    floorObj.note = 'Đã xác nhận & xóa nhật ký cảnh báo';
   }
   res.json({ success: true, message: 'Đã xóa toàn bộ nhật ký cảnh báo.' });
+});
+
+// ================= DANH SÁCH 15 TẦNG & CĂN HỘ TOÀN TÒA NHÀ =================
+app.get('/api/apartments', (req, res) => {
+  const list = floorsMap.map((f) => {
+    const apartmentId = getDefaultApartmentForFloor(f.floor);
+    ensureApartment(apartmentId);
+    const s = sensorsByApartment[apartmentId];
+    return {
+      floor: f.floor,
+      label: f.label,
+      apartmentId,
+      isHardwareLive: apartmentId === activeHardwareApartment,
+      fireAlarm: f.fireAlarm,
+      waterAlert: f.waterAlert,
+      intruderAlert: f.intruderAlert,
+      powerActive: f.powerActive,
+      temperature: s.temperature,
+      gasPpm: s.gasPpm
+    };
+  });
+  res.json({
+    buildingName: 'SmartSky Residence - Tòa A',
+    activeHardwareApartment,
+    floors: list
+  });
+});
+
+app.get('/api/bms/active-apartment', (req, res) => {
+  res.json({
+    apartmentId: activeHardwareApartment,
+    floor: parseFloorFromAptId(activeHardwareApartment)
+  });
+});
+
+app.post('/api/bms/active-apartment', (req, res) => {
+  const { apartmentId = 'A-1204' } = req.body || {};
+  ensureApartment(apartmentId);
+  activeHardwareApartment = apartmentId;
+  res.json({
+    success: true,
+    apartmentId: activeHardwareApartment,
+    floor: parseFloorFromAptId(activeHardwareApartment),
+    message: `Đã chuyển mạch ESP32 sang ${activeHardwareApartment} (Tầng ${parseFloorFromAptId(activeHardwareApartment)})`
+  });
 });
 
 app.delete('/api/alerts/:apartmentId/:alertId', (req, res) => {

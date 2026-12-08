@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function AccessTab({
+  apartmentId = 'A-1204',
+  floor = 12,
   sensors,
   devices,
   access,
@@ -17,6 +19,7 @@ export default function AccessTab({
 
   const doorUnlocked = Boolean(devices?.doorUnlocked);
   const doorSensorOpen = Boolean(sensors?.doorSensorOpen);
+  const motionAlert = Boolean(sensors?.motionAlert);
   const barrierOpen = Boolean(devices?.barrierOpen);
   const b1 = parking?.b1 || { total: 40, available: 13 };
   const b2 = parking?.b2 || { total: 80, available: 28 };
@@ -34,13 +37,16 @@ export default function AccessTab({
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.sectionTitle}>Kiểm soát cửa căn hộ A-1204</Text>
+      <Text style={styles.sectionTitle}>Kiểm soát cửa căn hộ {apartmentId}</Text>
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <View>
+          <View style={{ flex: 1, paddingRight: 8 }}>
             <Text style={styles.bold}>Trạng thái khóa Servo: {doorUnlocked ? 'ĐANG MỞ' : 'ĐANG KHÓA'}</Text>
             <Text style={[styles.sub, doorSensorOpen && styles.redText]}>
               Cảm biến từ cửa: {doorSensorOpen ? '⚠️ Cửa đang mở / cạy' : '✅ Cửa đang đóng kín'}
+            </Text>
+            <Text style={[styles.sub, motionAlert && styles.redText]}>
+              Cảm biến PIR: {motionAlert ? '🏃 Có chuyển động' : '✅ Không có người'}
             </Text>
           </View>
           <TouchableOpacity
@@ -65,7 +71,7 @@ export default function AccessTab({
           </View>
         </View>
         <Text style={styles.sub}>
-          Ô P1204 (43A-567.89): {slot.occupied ? `🚗 Có xe (${slot.distanceCm} cm)` : `🟢 Trống (${slot.distanceCm ?? '--'} cm)`}
+          {slot.slotCode || 'B1 - Ô P1204'} ({slot.plate || '43A-567.89'}): {slot.occupied ? `🚗 Có xe (${slot.distanceCm} cm)` : `🟢 Trống (${slot.distanceCm ?? '--'} cm)`}
         </Text>
         <View style={[styles.rowBetween, { marginTop: 10 }]}>
           <TouchableOpacity
@@ -76,9 +82,9 @@ export default function AccessTab({
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.btn, styles.btnBlue, { flex: 1 }]}
-            onPress={() => onPlateCheckin('43A-567.89')}
+            onPress={() => onPlateCheckin(slot.plate || '43A-567.89')}
           >
-            <Text style={styles.btnText}>LPR Check-in 43A-567.89</Text>
+            <Text style={styles.btnText}>LPR Check-in {slot.plate || '43A-567.89'}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -124,7 +130,7 @@ export default function AccessTab({
         </View>
       </View>
 
-      <Text style={styles.sectionTitle}>Nhật ký RFID / FaceID / Thang máy Tầng 12</Text>
+      <Text style={styles.sectionTitle}>Nhật ký RFID / FaceID / Thang máy Tầng {floor}</Text>
       <View style={styles.card}>
         {logs.length === 0 ? (
           <Text style={styles.sub}>Chưa có lịch sử ra vào.</Text>

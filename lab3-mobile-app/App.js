@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Modal,
+  NativeModules,
   Platform,
   SafeAreaView,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -24,8 +27,24 @@ const TABS = [
   { key: 'utilities', label: '🏢 Tiện ích' },
 ];
 
+function getDefaultApiUrl() {
+  if (Platform.OS === 'web') {
+    return 'http://localhost:3000/api';
+  }
+  try {
+    const scriptURL = NativeModules?.SourceCode?.scriptURL || '';
+    const match = scriptURL.match(/^https?:\/\/([^/:]+)(?::\d+)?/i);
+    if (match && match[1] && match[1] !== 'localhost' && match[1] !== '127.0.0.1') {
+      return `http://${match[1]}:3000/api`;
+    }
+  } catch {}
+  return 'http://192.168.100.15:3000/api';
+}
+
+const DEFAULT_LAN_API_URL = getDefaultApiUrl();
+
 export default function App() {
-  const [apiUrl, setApiUrl] = useState('http://localhost:3000/api');
+  const [apiUrl, setApiUrl] = useState(DEFAULT_LAN_API_URL);
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -38,16 +57,20 @@ export default function App() {
   const [alerts, setAlerts] = useState([]);
   const [billsData, setBillsData] = useState(null);
   const [requests, setRequests] = useState([]);
+  const [buildingFloors, setBuildingFloors] = useState([]);
+  const [selectedApt, setSelectedApt] = useState({ apartmentId: 'A-1204', floor: 12 });
+  const [floorModalVisible, setFloorModalVisible] = useState(false);
   const [syncOk, setSyncOk] = useState(true);
 
   const lastPopupKeyRef = useRef('');
 
-  const apartmentId = user?.apartmentId || 'A-1204';
+  const apartmentId = selectedApt.apartmentId || user?.apartmentId || 'A-1204';
+  const currentFloor = selectedApt.floor || user?.floor || 12;
 
   const syncAll = useCallback(async () => {
     if (!user) return;
     try {
-      const [sRes, dRes, aRes, pRes, alRes, bRes, rRes] = await Promise.all([
+      const [sRes, dRes, aRes, pRes, alRes, bRes, rRes, aptsRes] = await Promise.all([
         apiClient.getSensors(apiUrl, apartmentId),
         apiClient.getDevices(apiUrl, apartmentId),
         apiClient.getAccess(apiUrl, apartmentId),
@@ -55,6 +78,7 @@ export default function App() {
         apiClient.getAlerts(apiUrl, apartmentId),
         apiClient.getBills(apiUrl, apartmentId),
         apiClient.getRequests(apiUrl, apartmentId),
+        apiClient.getApartments(apiUrl),
       ]);
       setSensors(sRes);
       setDevices(dRes);
@@ -63,6 +87,7 @@ export default function App() {
       setAlerts(alRes.alerts || []);
       setBillsData(bRes);
       setRequests(rRes.requests || []);
+      setBuildingFloors(aptsRes.floors || []);
       setSyncOk(true);
 
       const activeEmergencies = [];
@@ -98,7 +123,14 @@ export default function App() {
     setAuthError('');
     try {
       const res = await apiClient.login(apiUrl, username, password);
+      const initialApt = res.user?.apartmentId || 'A-1204';
+      const initialFloor = res.user?.floor || 12;
       setUser(res.user);
+      setSelectedApt({
+        apartmentId: initialApt,
+        floor: initialFloor,
+      });
+      await apiClient.setActiveHardwareApartment(apiUrl, initialApt).catch(() => {});
     } catch (err) {
       setAuthError(err.message || 'Không kết nối được tới máy chủ.');
     } finally {
@@ -194,6 +226,7 @@ export default function App() {
         <LoginScreen
           apiUrl={apiUrl}
           setApiUrl={setApiUrl}
+          defaultLanUrl={DEFAULT_LAN_API_URL}
           onLogin={handleLogin}
           loading={authLoading}
           error={authError}
@@ -212,13 +245,84 @@ export default function App() {
       <ExpoStatusBar style="light" />
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>🏢 Căn hộ {apartmentId}</Text>
+          <Text style={styles.headerTitle}>
+            🏢 Căn hộ {apartmentId} 🔌 ESP32 Live
+          </Text>
           <Text style={styles.headerSub}>
             {syncOk ? '● Trực tuyến · Đồng bộ 3s' : '○ Mất kết nối API'}
           </Text>
         </View>
-        <Text style={styles.floorBadge}>Tầng {user.floor || 12}</Text>
+        <TouchableOpacity
+          style={styles.floorBadgeBtn}
+          onPress={() => setFloorModalVisible(true)}
+        >
+          <Text style={styles.floorBadgeText}>Tầng {currentFloor} ▾</Text>
+        </TouchableOpacity>
       </View>
+
+      <Modal
+        visible={floorModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setFloorModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>🏢 Chọn Tầng & Căn hộ (15 Tầng)</Text>
+              <TouchableOpacity onPress={() => setFloorModalVisible(false)}>
+                <Text style={styles.modalClose}>Đóng</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 420 }}>
+              {(buildingFloors.length > 0
+                ? buildingFloors.slice().reverse()
+                : Array.from({ length: 15 }, (_, i) => {
+                    const fl = 15 - i;
+                    return {
+                      floor: fl,
+                      label: `Tầng ${fl}`,
+                      apartmentId: fl === 12 ? 'A-1204' : `A-${String(fl).padStart(2, '0')}01`,
+                      isHardwareLive: fl === 12,
+                    };
+                  })
+              ).map((item) => {
+                const isSelected = item.apartmentId === apartmentId;
+                return (
+                  <TouchableOpacity
+                    key={item.apartmentId}
+                    style={[styles.floorRow, isSelected && styles.floorRowActive]}
+                    onPress={async () => {
+                      setSelectedApt({ apartmentId: item.apartmentId, floor: item.floor });
+                      setFloorModalVisible(false);
+                      try {
+                        await apiClient.setActiveHardwareApartment(apiUrl, item.apartmentId);
+                        syncAll();
+                      } catch {}
+                    }}
+                  >
+                    <View>
+                      <Text style={styles.floorRowTitle}>
+                        {item.label} · Căn hộ {item.apartmentId}{' '}
+                        {item.isHardwareLive ? '🔌 ESP32' : ''}
+                      </Text>
+                      <Text style={styles.floorRowSub}>
+                        {item.fireAlarm
+                          ? '🔥 Đang báo cháy'
+                          : item.waterAlert
+                          ? '💧 Rò nước'
+                          : '✅ An toàn'}{' '}
+                        · {item.temperature ?? '--'}°C · Gas {item.gasPpm ?? '--'} ppm
+                      </Text>
+                    </View>
+                    {isSelected ? <Text style={styles.selectedTag}>Đang xem</Text> : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {emergencyMessages.length > 0 ? (
         <View style={styles.emergencyBanner}>
@@ -231,6 +335,7 @@ export default function App() {
       <View style={styles.content}>
         {activeTab === 'apartment' && (
           <ApartmentTab
+            apartmentId={apartmentId}
             sensors={sensors}
             devices={devices}
             onToggleDevice={handleToggleDevice}
@@ -239,6 +344,8 @@ export default function App() {
         )}
         {activeTab === 'access' && (
           <AccessTab
+            apartmentId={apartmentId}
+            floor={currentFloor}
             sensors={sensors}
             devices={devices}
             access={access}
@@ -255,6 +362,8 @@ export default function App() {
         {activeTab === 'utilities' && (
           <UtilitiesTab
             user={user}
+            apartmentId={apartmentId}
+            floor={currentFloor}
             billsData={billsData}
             requests={requests}
             onPayBill={handlePayBill}
@@ -298,15 +407,57 @@ const styles = StyleSheet.create({
   },
   headerTitle: { color: '#fff', fontSize: 17, fontWeight: '800' },
   headerSub: { color: '#34d399', fontSize: 11, marginTop: 2 },
-  floorBadge: {
+  floorBadgeBtn: {
     backgroundColor: '#1e293b',
-    color: '#93c5fd',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  floorBadgeText: {
+    color: '#93c5fd',
     fontSize: 12,
     fontWeight: '700',
   },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.7)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 16,
+    paddingBottom: 28,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  modalTitle: { fontSize: 16, fontWeight: '800', color: '#0f172a' },
+  modalClose: { fontSize: 14, fontWeight: '700', color: '#2563eb' },
+  floorRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 8,
+    backgroundColor: '#f8fafc',
+  },
+  floorRowActive: {
+    borderColor: '#2563eb',
+    backgroundColor: '#eff6ff',
+  },
+  floorRowTitle: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
+  floorRowSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  selectedTag: { fontSize: 11, fontWeight: '800', color: '#2563eb' },
   emergencyBanner: {
     backgroundColor: '#dc2626',
     paddingVertical: 9,

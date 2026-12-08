@@ -158,6 +158,34 @@
       "attrs": { "value": "220" }
     },
     {
+      "type": "wokwi-led",
+      "id": "led_bedroom",
+      "top": 351.6,
+      "left": 263,
+      "attrs": { "color": "white", "label": "Đèn phòng ngủ" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_bedroom",
+      "top": 385.05,
+      "left": 211.2,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_ac",
+      "top": 428.4,
+      "left": 263,
+      "attrs": { "color": "cyan", "label": "Điều hòa" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_ac",
+      "top": 461.85,
+      "left": 211.2,
+      "attrs": { "value": "220" }
+    },
+    {
       "type": "wokwi-servo",
       "id": "servo_door",
       "top": -155.6,
@@ -170,6 +198,13 @@
       "top": 26.8,
       "left": 382,
       "attrs": { "label": "Barie bãi xe" }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "servo_curtain",
+      "top": 209.2,
+      "left": 382,
+      "attrs": { "label": "Rèm cửa" }
     },
     {
       "type": "wokwi-text",
@@ -211,7 +246,7 @@
       "id": "lbl_pir",
       "top": -40,
       "left": -220,
-      "attrs": { "text": "PIR Chuyển động (27)" }
+      "attrs": { "text": "PIR Chuyển động (36)" }
     },
     {
       "type": "wokwi-text",
@@ -225,7 +260,7 @@
       "id": "lbl_door",
       "top": 275,
       "left": -205,
-      "attrs": { "text": "Cảm biến từ cửa (14)" }
+      "attrs": { "text": "Cảm biến từ cửa (39)" }
     },
     {
       "type": "wokwi-text",
@@ -247,6 +282,13 @@
       "top": 2,
       "left": 385,
       "attrs": { "text": "Servo Barie (5)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_servo3",
+      "top": 184,
+      "left": 385,
+      "attrs": { "text": "Servo Rèm cửa (27)" }
     }
   ],
   "connections": [
@@ -280,7 +322,7 @@
 
     [ "pir1:VCC", "esp:VIN", "red", [ "v19.2", "h124.8", "v153.6" ] ],
     [ "pir1:GND", "esp:GND.2", "black", [ "v9.6", "h134.4", "v134.4" ] ],
-    [ "pir1:OUT", "esp:D27", "violet", [ "v28.8", "h115.2", "v76.8" ] ],
+    [ "pir1:OUT", "esp:VP", "violet", [ "v28.8", "h115.2", "v76.8" ] ],
 
     [ "ultrasonic1:VCC", "esp:VIN", "red", [ "v9.6", "h172.8" ] ],
     [ "ultrasonic1:GND", "esp:GND.2", "black", [ "v19.2", "h163.2" ] ],
@@ -288,7 +330,7 @@
     [ "ultrasonic1:ECHO", "esp:D23", "blue", [ "v38.4", "h297.6", "v-192" ] ],
 
     [ "sw_door:1", "esp:GND.2", "black", [ "v9.6", "h96", "v-134.4" ] ],
-    [ "sw_door:2", "esp:D14", "magenta", [ "v19.2", "h86.4", "v-144" ] ],
+    [ "sw_door:2", "esp:VN", "magenta", [ "v19.2", "h86.4", "v-144" ] ],
     [ "sw_door:3", "esp:3V3", "red", [ "v28.8", "h249.6", "v-144" ] ],
 
     [ "btn_rfid:1.l", "esp:D26", "blue", [ "h38.4", "v-211.2" ] ],
@@ -317,13 +359,25 @@
     [ "r_valve:1", "esp:D25", "orange", [ "h-220.8", "v-134.4" ] ],
     [ "led_valve:C", "esp:GND.1", "black", [ "v9.6", "h38.4", "v-124.8", "h-192" ] ],
 
+    [ "led_bedroom:A", "r_bedroom:2", "white", [ "v0" ] ],
+    [ "r_bedroom:1", "esp:D12", "white", [ "h-220.8", "v-134.4" ] ],
+    [ "led_bedroom:C", "esp:GND.1", "black", [ "v9.6", "h38.4", "v-201.6", "h-192" ] ],
+
+    [ "led_ac:A", "r_ac:2", "cyan", [ "v0" ] ],
+    [ "r_ac:1", "esp:D14", "cyan", [ "h-220.8", "v-220.8" ] ],
+    [ "led_ac:C", "esp:GND.1", "black", [ "v9.6", "h38.4", "v-278.4", "h-192" ] ],
+
     [ "servo_door:GND", "esp:GND.1", "black", [ "h-38.4", "v307.2", "h-230.4" ] ],
     [ "servo_door:V+", "esp:VIN", "red", [ "h-48", "v364.8", "h-336" ] ],
     [ "servo_door:PWM", "esp:D18", "purple", [ "h-28.8", "v249.6", "h-240" ] ],
 
     [ "servo_barrier:GND", "esp:GND.1", "black", [ "h-38.4", "v124.8", "h-230.4" ] ],
     [ "servo_barrier:V+", "esp:VIN", "red", [ "h-48", "v182.4", "h-336" ] ],
-    [ "servo_barrier:PWM", "esp:D5", "cyan", [ "h-28.8", "v86.4", "h-240" ] ]
+    [ "servo_barrier:PWM", "esp:D5", "cyan", [ "h-28.8", "v86.4", "h-240" ] ],
+
+    [ "servo_curtain:GND", "esp:GND.1", "black", [ "h-38.4", "v-57.6", "h-230.4" ] ],
+    [ "servo_curtain:V+", "esp:VIN", "red", [ "h-48", "v0", "h-336" ] ],
+    [ "servo_curtain:PWM", "esp:D27", "gold", [ "h-28.8", "v-96", "h-240" ] ]
   ],
   "dependencies": {}
 }

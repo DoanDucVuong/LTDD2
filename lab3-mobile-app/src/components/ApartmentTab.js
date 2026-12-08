@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 
-export default function ApartmentTab({ sensors, devices, onToggleDevice, onScene }) {
+export default function ApartmentTab({ apartmentId = 'A-1204', sensors, devices, onToggleDevice, onScene }) {
   const s = sensors || {};
   const d = devices || {};
 
@@ -31,10 +31,10 @@ export default function ApartmentTab({ sensors, devices, onToggleDevice, onScene
       alert: Boolean(s.waterAlert) || s.valveOpen === false,
     },
     {
-      title: 'Ánh sáng LDR',
+      title: 'Ánh sáng LDR & PIR',
       value: `${s.lightPercent ?? '--'}%`,
-      sub: s.isDark ? 'Trời tối (<35%)' : 'Đủ ánh sáng',
-      alert: false,
+      sub: `${s.isDark ? 'Trời tối' : 'Đủ sáng'} · PIR: ${s.motionAlert ? '🏃 Có người' : 'Yên tĩnh'}`,
+      alert: Boolean(s.intruderAlert),
     },
     {
       title: 'Điện & Nước (Meter)',
@@ -44,13 +44,24 @@ export default function ApartmentTab({ sensors, devices, onToggleDevice, onScene
     },
   ];
 
+  const alarmAutoActive = Boolean(
+    s.gasAlert || s.tempAlert || s.waterAlert || s.intruderAlert
+  );
+
   const deviceControls = [
     { key: 'livingRoomLight', label: '💡 Đèn phòng khách (LED Vàng)' },
-    { key: 'bedroomLight', label: '🛏️ Đèn phòng ngủ' },
+    { key: 'bedroomLight', label: '🛏️ Đèn phòng ngủ (LED Trắng)' },
     { key: 'corridorLight', label: '🚶 Đèn hành lang (LED Xanh dương)', disabled: d.autoCorridor },
     { key: 'fanOn', label: '🌀 Quạt hút khói & lọc khí (LED Xanh lá)', disabled: d.autoFan },
-    { key: 'acOn', label: '❄️ Điều hòa không khí' },
-    { key: 'curtainOpen', label: '🪟 Rèm cửa thông minh' },
+    {
+      key: 'manualAlarm',
+      label: alarmAutoActive
+        ? '🚨 Đèn & Còi báo động (LED Đỏ - ĐANG BÁO ĐỘNG)'
+        : '🚨 Đèn & Còi báo động (LED Đỏ)',
+      forcedOn: alarmAutoActive,
+    },
+    { key: 'acOn', label: '❄️ Điều hòa không khí (LED Xanh ngọc)' },
+    { key: 'curtainOpen', label: '🪟 Rèm cửa thông minh (Servo)' },
   ];
 
   const autoModes = [
@@ -74,7 +85,7 @@ export default function ApartmentTab({ sensors, devices, onToggleDevice, onScene
         </TouchableOpacity>
       </View>
 
-      <Text style={styles.sectionTitle}>Giám sát 6 thông số căn hộ A-1204</Text>
+      <Text style={styles.sectionTitle}>Giám sát 6 thông số căn hộ {apartmentId}</Text>
       <View style={styles.grid}>
         {metrics.map((m) => (
           <View key={m.title} style={[styles.metricCard, m.alert && styles.metricAlert]}>
@@ -96,7 +107,7 @@ export default function ApartmentTab({ sensors, devices, onToggleDevice, onScene
               ) : null}
             </View>
             <Switch
-              value={Boolean(d[item.key])}
+              value={Boolean(item.forcedOn || d[item.key])}
               disabled={Boolean(item.disabled)}
               onValueChange={(val) => onToggleDevice(item.key, val)}
             />

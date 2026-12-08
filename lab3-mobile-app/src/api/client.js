@@ -7,7 +7,7 @@ export function normalizeApiBase(rawUrl) {
 async function request(baseUrl, path, options = {}) {
   const url = `${normalizeApiBase(baseUrl)}${path}`;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), 60000);
 
   try {
     const res = await fetch(url, {
@@ -39,6 +39,13 @@ export const apiClient = {
     request(baseUrl, '/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
+    }),
+  getApartments: (baseUrl) =>
+    request(baseUrl, '/apartments'),
+  setActiveHardwareApartment: (baseUrl, apartmentId) =>
+    request(baseUrl, '/bms/active-apartment', {
+      method: 'POST',
+      body: JSON.stringify({ apartmentId }),
     }),
   getSensors: (baseUrl, apartmentId) =>
     request(baseUrl, `/sensors/${apartmentId}`),

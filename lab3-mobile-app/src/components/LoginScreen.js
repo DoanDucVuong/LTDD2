@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 
-export default function LoginScreen({ apiUrl, setApiUrl, onLogin, loading, error }) {
+export default function LoginScreen({ apiUrl, setApiUrl, defaultLanUrl, onLogin, loading, error }) {
   const [username, setUsername] = useState('cudan1204');
   const [password, setPassword] = useState('123456');
 
@@ -35,6 +35,14 @@ export default function LoginScreen({ apiUrl, setApiUrl, onLogin, loading, error
         />
 
         <View style={styles.presetRow}>
+          {defaultLanUrl && !defaultLanUrl.includes('localhost') ? (
+            <TouchableOpacity
+              style={styles.presetBtn}
+              onPress={() => setApiUrl(defaultLanUrl)}
+            >
+              <Text style={styles.presetText}>LAN PC (3000)</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={styles.presetBtn}
             onPress={() => setApiUrl('http://localhost:3000/api')}
@@ -43,7 +51,7 @@ export default function LoginScreen({ apiUrl, setApiUrl, onLogin, loading, error
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.presetBtn}
-            onPress={() => setApiUrl('https://smart-apartment-backend.onrender.com/api')}
+            onPress={() => setApiUrl('https://ltdd2-4v4u.onrender.com/api')}
           >
             <Text style={styles.presetText}>Render Cloud</Text>
           </TouchableOpacity>

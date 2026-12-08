@@ -3,6 +3,8 @@ import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 
 
 export default function UtilitiesTab({
   user,
+  apartmentId,
+  floor,
   billsData,
   requests,
   onPayBill,
@@ -27,9 +29,9 @@ export default function UtilitiesTab({
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.profileCard}>
-        <Text style={styles.profileName}>{user?.fullName || 'Cư dân A-1204'}</Text>
+        <Text style={styles.profileName}>{user?.fullName || `Cư dân ${apartmentId}`}</Text>
         <Text style={styles.profileSub}>
-          Căn hộ {user?.apartmentId} · Tầng {user?.floor} · {user?.parkingSlot} ({user?.licensePlate})
+          Đang xem: Căn hộ {apartmentId || user?.apartmentId} · Tầng {floor || user?.floor} · {user?.parkingSlot} ({user?.licensePlate})
         </Text>
       </View>
 
