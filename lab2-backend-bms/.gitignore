@@ -1,5 +1,9 @@
 node_modules/
+serviceAccountKey.json
+serviceAccountKey*.json*
 .env
+*-firebase-adminsdk*.json
+firebase-service-account*.json
 .DS_Store
 npm-debug.log*
 

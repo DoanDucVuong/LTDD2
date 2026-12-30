@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const admin = require('firebase-admin');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -204,10 +205,229 @@ const parkingState = {
   ]
 };
 
+// Lưu token FCM theo từng căn hộ
+const fcmTokensByApartment = {
+  'A-1204': []
+};
+
 // Theo dõi cooldown chống spam cảnh báo giống nhau liên tục mỗi 3s
 const alertCooldowns = {};
 let lastRfidState = false;
 let activeHardwareApartment = 'A-1204';
+
+// ================= LƯU TRỮ FIREBASE REALTIME DB & FCM =================
+let db = null;
+let messaging = null;
+let persistenceQueue = Promise.resolve();
+
+const stateStores = {
+  users,
+  sensorsByApartment,
+  devicesByApartment,
+  alertsByApartment,
+  accessLogsByApartment,
+  pinsByApartment,
+  billsByApartment,
+  requestsByApartment,
+  floorsMap,
+  parkingState,
+  fcmTokensByApartment,
+  runtimeState: () => ({ lastRfidState, activeHardwareApartment })
+};
+
+function toArraySafe(val) {
+  if (Array.isArray(val)) return val;
+  if (val && typeof val === 'object') return Object.values(val);
+  return [];
+}
+
+function restoreState(storeName, value) {
+  if (storeName === 'floorsMap') {
+    const arr = toArraySafe(value);
+    if (arr.length > 0) floorsMap.splice(0, floorsMap.length, ...arr);
+    return;
+  }
+  if (storeName === 'runtimeState') {
+    if (value && typeof value === 'object') {
+      lastRfidState = Boolean(value.lastRfidState);
+      activeHardwareApartment = value.activeHardwareApartment || 'A-1204';
+    }
+    return;
+  }
+
+  const target = stateStores[storeName];
+  if (!target || typeof target === 'function' || !value || typeof value !== 'object') return;
+  for (const key of Object.keys(target)) delete target[key];
+  Object.assign(target, value);
+
+  // Chuẩn hóa lại các mảng do Firebase Realtime Database có thể trả về dạng object hoặc bỏ qua mảng rỗng
+  const arrayMapStores = [
+    'alertsByApartment',
+    'accessLogsByApartment',
+    'pinsByApartment',
+    'billsByApartment',
+    'requestsByApartment',
+    'fcmTokensByApartment'
+  ];
+  if (arrayMapStores.includes(storeName)) {
+    for (const aptKey of Object.keys(target)) {
+      target[aptKey] = toArraySafe(target[aptKey]);
+    }
+  }
+  if (storeName === 'parkingState') {
+    target.registeredPlates = toArraySafe(target.registeredPlates);
+    target.recentPlateEvents = toArraySafe(target.recentPlateEvents);
+  }
+}
+
+function persistState() {
+  if (!db) return Promise.resolve();
+
+  const write = persistenceQueue.catch(() => {}).then(async () => {
+    const payload = {};
+    for (const [storeName, store] of Object.entries(stateStores)) {
+      payload[storeName] = typeof store === 'function' ? store() : store;
+    }
+    await db.ref('smartApartmentState').set(payload);
+  });
+  persistenceQueue = write;
+  return write;
+}
+
+async function initializeFirebase() {
+  try {
+    let serviceAccount = null;
+    if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+      serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+      serviceAccount = require(process.env.GOOGLE_APPLICATION_CREDENTIALS);
+    } else {
+      const fs = require('fs');
+      const localKeyCandidates = [
+        './serviceAccountKey.json',
+        './serviceAccountKey.json.json'
+      ];
+      const localKeyPath = localKeyCandidates.find((candidate) => fs.existsSync(candidate));
+      if (localKeyPath) {
+        serviceAccount = require(localKeyPath);
+      }
+    }
+
+    if (!serviceAccount) {
+      console.log('Chua cau hinh Firebase -> Dang chay che do luu RAM.');
+      return;
+    }
+
+    const databaseURL =
+      process.env.FIREBASE_DATABASE_URL ||
+      'https://smart-apartment-iot-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+    if (!admin.apps.length) {
+      admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+        databaseURL
+      });
+    }
+
+    db = admin.database();
+    messaging = admin.messaging();
+
+    const snap = await db.ref('smartApartmentState').once('value');
+    const saved = snap.val();
+    if (saved && typeof saved === 'object') {
+      for (const storeName of Object.keys(stateStores)) {
+        if (saved[storeName] !== undefined) {
+          restoreState(storeName, saved[storeName]);
+        }
+      }
+      console.log('Da tai du lieu tu Firebase Realtime Database!');
+    } else {
+      await persistState();
+      console.log('Da khoi tao du lieu mau len Firebase Realtime Database!');
+    }
+    console.log('Da ket noi Firebase Realtime Database & FCM thanh cong!');
+  } catch (err) {
+    console.log('Chua ket noi duoc Firebase -> Dang chay che do luu RAM:', err.message);
+  }
+}
+
+async function sendPushNotification(apartmentId, title, body) {
+  const tokens = toArraySafe(fcmTokensByApartment[apartmentId]);
+  if (tokens.length === 0) return;
+
+  const expoTokens = tokens.filter((token) =>
+    /^(Expo|Exponent)PushToken\[/.test(token)
+  );
+  const fcmTokens = tokens.filter((token) => !expoTokens.includes(token));
+
+  for (let index = 0; index < expoTokens.length; index += 100) {
+    const messages = expoTokens.slice(index, index + 100).map((token) => ({
+      to: token,
+      sound: 'default',
+      title,
+      body,
+      data: { apartmentId }
+    }));
+    const response = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Accept-Encoding': 'gzip, deflate',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(messages)
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(`Expo Push Service returned HTTP ${response.status}`);
+    }
+
+    const tickets = Array.isArray(result.data) ? result.data : [result.data];
+    for (const ticket of tickets) {
+      if (ticket?.status === 'error') {
+        console.error('Expo push delivery failed:', ticket.message || ticket.details?.error);
+      }
+    }
+  }
+
+  if (fcmTokens.length > 0) {
+    if (!messaging) {
+      console.error(`Cannot send ${fcmTokens.length} FCM push token(s): Firebase Messaging is unavailable.`);
+    } else {
+      const results = await Promise.allSettled(
+        fcmTokens.map((token) =>
+          messaging.send({
+            token,
+            notification: { title, body },
+            data: { apartmentId }
+          })
+        )
+      );
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          console.error('FCM push delivery failed:', result.reason?.message || result.reason);
+        }
+      }
+    }
+  }
+}
+
+app.use((req, res, next) => {
+  if (!db || ['GET', 'HEAD', 'OPTIONS'].includes(req.method) || req.path === '/api/auth/login') {
+    return next();
+  }
+
+  const sendJson = res.json.bind(res);
+  res.json = (body) => {
+    persistState()
+      .catch((error) => console.error(`Firebase write failed for ${req.method} ${req.path}:`, error.message))
+      .finally(() => {
+        if (!res.headersSent) sendJson(body);
+      });
+    return res;
+  };
+  next();
+});
 
 function addAlertIfReady(apartmentId, type, severity, title, message, cooldownMs = 15000) {
   const key = `${apartmentId}:${type}`;
@@ -216,7 +436,7 @@ function addAlertIfReady(apartmentId, type, severity, title, message, cooldownMs
     return null;
   }
   alertCooldowns[key] = now;
-  if (!alertsByApartment[apartmentId]) alertsByApartment[apartmentId] = [];
+  if (!Array.isArray(alertsByApartment[apartmentId])) alertsByApartment[apartmentId] = [];
   const item = {
     id: `ALT-${now}-${Math.floor(Math.random() * 1000)}`,
     apartmentId,
@@ -230,11 +450,17 @@ function addAlertIfReady(apartmentId, type, severity, title, message, cooldownMs
   if (alertsByApartment[apartmentId].length > 50) {
     alertsByApartment[apartmentId].pop();
   }
+
+  if (severity === 'CRITICAL' || severity === 'WARNING') {
+    sendPushNotification(apartmentId, title, message).catch((error) => {
+      console.error(`Push delivery failed for ${apartmentId}:`, error.message);
+    });
+  }
   return item;
 }
 
 function addAccessLog(apartmentId, method, detail, status = 'SUCCESS') {
-  if (!accessLogsByApartment[apartmentId]) accessLogsByApartment[apartmentId] = [];
+  if (!Array.isArray(accessLogsByApartment[apartmentId])) accessLogsByApartment[apartmentId] = [];
   const entry = {
     id: `ACC-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     apartmentId,
@@ -310,21 +536,22 @@ function ensureApartment(apartmentId) {
       autoFan: true
     };
   }
-  if (!alertsByApartment[apartmentId]) alertsByApartment[apartmentId] = [];
-  if (!accessLogsByApartment[apartmentId]) {
+  if (!Array.isArray(alertsByApartment[apartmentId])) alertsByApartment[apartmentId] = [];
+  if (!Array.isArray(accessLogsByApartment[apartmentId])) {
     accessLogsByApartment[apartmentId] = [
       {
         id: `ACC-${floor}-INIT`,
         apartmentId,
-        method: `FaceID Sảnh A`,
+        method: 'FaceID Sảnh A',
         detail: `Cấp quyền thang máy Tầng ${floor} - Căn hộ ${apartmentId}`,
         status: 'SUCCESS',
         timestamp: new Date(Date.now() - floor * 60000).toISOString()
       }
     ];
   }
-  if (!pinsByApartment[apartmentId]) pinsByApartment[apartmentId] = [];
-  if (!billsByApartment[apartmentId]) {
+  if (!Array.isArray(pinsByApartment[apartmentId])) pinsByApartment[apartmentId] = [];
+  if (!Array.isArray(fcmTokensByApartment[apartmentId])) fcmTokensByApartment[apartmentId] = [];
+  if (!Array.isArray(billsByApartment[apartmentId])) {
     const kwh = sensorsByApartment[apartmentId].electricityKwh;
     const m3 = sensorsByApartment[apartmentId].waterM3;
     billsByApartment[apartmentId] = [
@@ -352,7 +579,7 @@ function ensureApartment(apartmentId) {
       }
     ];
   }
-  if (!requestsByApartment[apartmentId]) requestsByApartment[apartmentId] = [];
+  if (!Array.isArray(requestsByApartment[apartmentId])) requestsByApartment[apartmentId] = [];
 }
 
 function getParkingInfoForApartment(apartmentId = 'A-1204') {
@@ -402,10 +629,11 @@ function buildParkingSummary(apartmentId = 'A-1204') {
   };
 }
 
-// ================= ROUTES CƠ BẢN & AUTH =================
+// ================= ROUTES CƠ BẢN, AUTH & FCM =================
 app.get('/', (req, res) => {
   res.json({
     status: 'ONLINE',
+    firebaseConnected: Boolean(db),
     service: 'Smart Apartment IoT & BMS Backend API',
     version: '1.0.0',
     bmsDashboard: '/bms',
@@ -431,6 +659,27 @@ app.post('/api/auth/login', (req, res) => {
     user: safeUser
   });
 });
+
+function registerPushToken(req, res) {
+  const { apartmentId } = req.params;
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (!token) {
+    return res.status(400).json({ success: false, message: 'Thiếu push token.' });
+  }
+
+  ensureApartment(apartmentId);
+  if (token && !fcmTokensByApartment[apartmentId].includes(token)) {
+    fcmTokensByApartment[apartmentId].push(token);
+  }
+  res.json({
+    success: true,
+    apartmentId,
+    totalTokens: fcmTokensByApartment[apartmentId].length
+  });
+}
+
+app.post('/api/push/register/:apartmentId', registerPushToken);
+app.post('/api/fcm/register/:apartmentId', registerPushToken);
 
 // ================= SENSORS (ESP32 <-> CLOUD <-> APP) =================
 app.post('/api/sensors', (req, res) => {
@@ -856,6 +1105,13 @@ app.delete('/api/alerts/:apartmentId', (req, res) => {
   res.json({ success: true, message: 'Đã xóa toàn bộ nhật ký cảnh báo.' });
 });
 
+app.delete('/api/alerts/:apartmentId/:alertId', (req, res) => {
+  const { apartmentId, alertId } = req.params;
+  ensureApartment(apartmentId);
+  alertsByApartment[apartmentId] = alertsByApartment[apartmentId].filter((a) => a.id !== alertId);
+  res.json({ success: true, alerts: alertsByApartment[apartmentId] });
+});
+
 // ================= DANH SÁCH 15 TẦNG & CĂN HỘ TOÀN TÒA NHÀ =================
 app.get('/api/apartments', (req, res) => {
   const list = floorsMap.map((f) => {
@@ -899,13 +1155,6 @@ app.post('/api/bms/active-apartment', (req, res) => {
     floor: parseFloorFromAptId(activeHardwareApartment),
     message: `Đã chuyển mạch ESP32 sang ${activeHardwareApartment} (Tầng ${parseFloorFromAptId(activeHardwareApartment)})`
   });
-});
-
-app.delete('/api/alerts/:apartmentId/:alertId', (req, res) => {
-  const { apartmentId, alertId } = req.params;
-  ensureApartment(apartmentId);
-  alertsByApartment[apartmentId] = alertsByApartment[apartmentId].filter((a) => a.id !== alertId);
-  res.json({ success: true, alerts: alertsByApartment[apartmentId] });
 });
 
 // ================= BILLS & PAYMENTS =================
@@ -1025,6 +1274,8 @@ app.post('/api/requests/:apartmentId', (req, res) => {
 });
 
 app.get('/api/bms/overview', (req, res) => {
+  ensureApartment('A-1204');
+
   const allBills = Object.values(billsByApartment).flat();
   const collectedRevenue = allBills
     .filter((b) => b.status === 'PAID')
@@ -1332,7 +1583,6 @@ app.get('/bms', (req, res) => {
         document.getElementById('subtitle').innerText =
           data.buildingName + ' · Cập nhật lúc ' + new Date(data.updatedAt).toLocaleTimeString('vi-VN');
 
-        // 1. Floors
         const floorsEl = document.getElementById('floors-grid');
         floorsEl.innerHTML = data.floors.slice().reverse().map(f => {
           const cls = f.fireAlarm ? 'alarm' : (f.waterAlert || f.intruderAlert ? 'warn' : 'ok');
@@ -1345,7 +1595,6 @@ app.get('/bms', (req, res) => {
           '</div>';
         }).join('');
 
-        // 2. Metrics A-1204
         const s = data.apartmentA1204.sensors;
         const valveEl = document.getElementById('valve-status');
         valveEl.className = 'tag ' + (s.valveOpen ? 'tag-green' : 'tag-red');
@@ -1360,7 +1609,6 @@ app.get('/bms', (req, res) => {
           { label: 'Điện / Nước', val: Number(s.electricityKwh).toFixed(1) + ' kWh · ' + Number(s.waterM3).toFixed(2) + ' m³' }
         ].map(m => '<div class="metric"><div class="label">' + m.label + '</div><div class="val">' + m.val + '</div></div>').join('');
 
-        // 3. Parking
         const p = data.parking;
         const barEl = document.getElementById('barrier-status');
         barEl.className = 'tag ' + (p.residentSlot.barrierOpen ? 'tag-green' : 'tag-blue');
@@ -1370,14 +1618,12 @@ app.get('/bms', (req, res) => {
           '<div class="parking-box"><strong>' + p.b1.name + '</strong><div>Còn trống: <b>' + p.b1.available + '/' + p.b1.total + '</b></div><div style="font-size:12px;color:#9ca3af">Ô P1204: ' + (p.residentSlot.occupied ? '🚗 Có xe (' + p.residentSlot.distanceCm + 'cm)' : '🟢 Trống (' + p.residentSlot.distanceCm + 'cm)') + '</div></div>' +
           '<div class="parking-box"><strong>' + p.b2.name + '</strong><div>Còn trống: <b>' + p.b2.available + '/' + p.b2.total + '</b></div><div style="font-size:12px;color:#9ca3af">Biển số ĐK: ' + p.residentSlot.plate + '</div></div>';
 
-        // 4. Revenue
         document.getElementById('revenue-grid').innerHTML = [
           { label: 'Tổng đã thu toàn tòa', val: fmtMoney(data.revenue.totalCollected) },
           { label: 'Đã thu A-1204', val: fmtMoney(data.revenue.apartmentCollected) },
           { label: 'Chờ thanh toán A-1204', val: fmtMoney(data.revenue.pendingCollection) }
         ].map(r => '<div class="metric"><div class="label">' + r.label + '</div><div class="val" style="font-size:15px">' + r.val + '</div></div>').join('');
 
-        // 5. Alerts
         document.getElementById('alerts-list').innerHTML = data.alerts.length
           ? data.alerts.map(a => {
               const tCls = a.severity === 'CRITICAL' ? 'tag-red' : a.severity === 'WARNING' ? 'tag-amber' : 'tag-blue';
@@ -1385,7 +1631,6 @@ app.get('/bms', (req, res) => {
             }).join('')
           : '<div style="color:#9ca3af;font-size:13px">Chưa có sự cố nào được ghi nhận.</div>';
 
-        // 6. Requests
         document.getElementById('requests-list').innerHTML = data.requests.length
           ? data.requests.map(r => {
               const done = r.status === 'RESOLVED';
@@ -1422,8 +1667,15 @@ app.get('/bms', (req, res) => {
 </html>`);
 });
 
-app.listen(PORT, () => {
-  console.log(`Smart Apartment BMS Backend running on http://localhost:${PORT}`);
-  console.log(`BMS Web Dashboard: http://localhost:${PORT}/bms`);
-});
+async function startServer() {
+  await initializeFirebase();
+  app.listen(PORT, () => {
+    console.log(`Smart Apartment BMS Backend running on http://localhost:${PORT}`);
+    console.log(`BMS Web Dashboard: http://localhost:${PORT}/bms`);
+  });
+}
 
+startServer().catch((error) => {
+  console.error('Failed to start server:', error);
+  process.exit(1);
+});
